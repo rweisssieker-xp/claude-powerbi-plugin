@@ -15,6 +15,7 @@ Describe 'Power BI Desktop plugin' {
 
     It 'creates a source-driven model design pack without creating a PBIX binary' {
         $outputDirectory = Join-Path $pluginRoot 'tmp/pester-model-wizard'
+        if (Test-Path -LiteralPath $outputDirectory) { Remove-Item -LiteralPath $outputDirectory -Recurse -Force }
         $source = Join-Path $pluginRoot 'examples/business-process-data/SalesOrder.csv'
         $wizard = & (Join-Path $scriptsPath 'New-PowerBIModelWizard.ps1') -ProjectName 'Source Driven Model' -DataSourcePaths $source -OutputDirectory $outputDirectory -Initialize -Json | ConvertFrom-Json
 

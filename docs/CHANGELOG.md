@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.6.0 - 2026-12-14
+
+- **Planning engine** (`scripts/support/powerbi_planning.py`): the twelve planning skills used to be instructions only, so Claude had to estimate their figures. Each skill now runs the engine on the forecast outputs: `goal-seek`, `constraints`, `counterfactual`, `rescue`, `exceptions`, `trust`, `readiness`, `memory`, `council`, `governance`, `war-room` and the closed planning `loop` (one immutable run folder per cycle, readiness gate, run log). Output fields and states match what each skill promises. See `docs/planning-engine.md`.
+- **Forecast accuracy fixes:**
+  - The backtest let the engine see the actuals of the month it was predicting and counted them twice; it also scored months that were not closed. It now hides every actual after the simulated as-of month and scores closed months only. As-of labels are correct.
+  - Month targets and segment blends counted missing inputs (no backlog in later months, no budget yet) as zero, which pulled those months down by about 20 %. Weights now cover only the inputs that exist, and expected backlog revenue is a floor for the month instead of one more estimate. On the new example history the backtest bias drops from -18 % to +3 %.
+  - The forecast engine also runs with `python -I`.
+- **Report pages with charts:** `pbi_apply.py page --visual` and `Add-PowerBIPBIPReportPage.ps1 -Visuals` add bar, column, line, pie and donut charts, tables and slicers next to KPI cards, with optional titles. Every field is checked against the model and its role; the layout puts cards on top, slicers on the left and charts in a grid, and grows the page instead of overlapping visuals. Verified in Power BI Desktop 2.159 with data in every visual.
+- **Microsoft's Power BI MCP servers:** `docs/skills-and-mcp.md` explains how the plugin works next to the Modeling/Authoring and remote MCP servers; the `powerbi-desktop` skill uses them for live edits and service queries when they are connected and keeps a baseline before live changes.
+- **Example:** `examples/planning/sales-history.json`, a synthetic three-year sales history with budget, roll forecast and backlog.
+- **Tests:** 51 Python tests (19 new for forecast and planning), 69 Pester tests; CI checks the report page wrapper with charts and slicers.
+
 ## 3.5.1 - 2026-11-19
 
 - **Calculation groups:** Power BI Desktop rejected calculation items with a format string ("Invalid indentation" at `ordinal`), because TMDL expects properties before child objects. `ordinal` is now written before `formatStringDefinition` (engine and draft). Verified in Power BI Desktop 2.159: the project opens, the calculation group is listed, and a live DAX query returns the expected values for every item (base value, doubled value, share of total = 100 %).

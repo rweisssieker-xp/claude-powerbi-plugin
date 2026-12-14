@@ -4,6 +4,10 @@
 
 Guided Power BI workflows from data sources to trusted decisions: model design, KPI trust, safe PBIP/TMDL changes, release gates, live Desktop review, AI forecasting, and Fabric operations. Ported from the author's Codex plugin `powerbi-desktop` 3.0.0 and extended for Claude.
 
+![Report page written by /powerbi-change, opened in Power BI Desktop](assets/screenshot-report-page.jpg)
+
+*A report page written by `/powerbi-change` (cards, slicer, column, line and bar chart, table) and opened in Power BI Desktop.*
+
 PBIX/PBIT binaries are never modified. Live Desktop and Fabric access are read-only. Every result is labeled by its evidence: local, live, snapshot, heuristic, or draft.
 
 ## Install
@@ -24,9 +28,9 @@ PBIX/PBIT binaries are never modified. Live Desktop and Fabric access are read-o
 | `/powerbi-review <model or .pbix>` | Full offline review: risks with fixes, KPI catalog, trust scores, dependency impact, report checks, Go/Warn/No-Go. A folder of PBIX files becomes a portfolio comparison |
 | `/powerbi-kpi-trust <model> [KPI]` | Can I trust this KPI? Trust brief per KPI plus a fix list |
 | `/powerbi-release-gate <model>` | Release decision with blocking reasons, caveats, and rollback |
-| `/powerbi-forecast <export>` | AI sales forecast with backtest, top deltas, model quality |
+| `/powerbi-forecast <export>` | AI sales forecast with backtest, top deltas, model quality; then the planning skills compute gaps, scenarios, rescue actions, exceptions and a war room from it |
 | `/powerbi-live-desktop [title]` | Read-only review of the models open in Power BI Desktop (Windows); several open files are reviewed one after another |
-| `/powerbi-change <PBIP> <change>` | Writes a reviewed measure, column, table, relationship, RLS role or Power Query change into a PBIP project: dry run, approval, zip backup, undo |
+| `/powerbi-change <PBIP> <change>` | Writes a reviewed measure, column, table, relationship, RLS role, Power Query change, calculation group or report page (cards, charts, tables, slicers) into a PBIP project: dry run, approval, zip backup, undo |
 
 Or just describe the goal ("build a Power BI model from these CSVs", "prüf mein Power-BI-Modell"). The `powerbi-desktop` skill routes to the right workflow.
 
@@ -39,16 +43,16 @@ Load automatically when relevant:
 
 Slash commands: `powerbi-review`, `powerbi-kpi-trust`, `powerbi-release-gate`, `powerbi-forecast`, `powerbi-live-desktop`, `powerbi-change`
 
-Planning skills (run only when called by name): `powerbi-forecast-war-room`, `powerbi-revenue-rescue-mode`, `powerbi-goal-seeking-planning`, `powerbi-autonomous-forecast-agents`, `powerbi-causal-counterfactual-forecasting`, `powerbi-constraint-aware-planning`, `powerbi-revenue-digital-twin`, `powerbi-autonomous-planning-loop`, `powerbi-autonomous-exception-management`, `powerbi-forecast-trust-market`, `powerbi-self-healing-forecast-governance`, `powerbi-planning-memory`, `powerbi-planning-readiness-score`, `powerbi-fabric-nextgen-usps`
+Planning skills (run only when called by name; every figure comes from the planning engine, see [docs/planning-engine.md](docs/planning-engine.md)): `powerbi-forecast-war-room`, `powerbi-revenue-rescue-mode`, `powerbi-goal-seeking-planning`, `powerbi-autonomous-forecast-agents`, `powerbi-causal-counterfactual-forecasting`, `powerbi-constraint-aware-planning`, `powerbi-revenue-digital-twin`, `powerbi-autonomous-planning-loop`, `powerbi-autonomous-exception-management`, `powerbi-forecast-trust-market`, `powerbi-self-healing-forecast-governance`, `powerbi-planning-memory`, `powerbi-planning-readiness-score`, `powerbi-fabric-nextgen-usps`
 
 
 ## What this plugin runs, sends, and fetches
 
-- **No hooks and no MCP servers.** Nothing runs on its own. Scripts run only when a skill tells Claude to run one, or when you start one yourself.
+- **No hooks and no MCP servers.** Nothing runs on its own. If you have connected Microsoft's Power BI MCP servers, the skills use them alongside the plugin ([docs/skills-and-mcp.md](docs/skills-and-mcp.md)). Scripts run only when a skill tells Claude to run one, or when you start one yourself.
 - **Python tools** (`scripts/python`, `scripts/support`) are standard-library only. They read the files you point them at and write reports to the output folder you choose. They make no network calls.
 - **Optional package:** for the semantic model inside `.pbix` files, the review skills suggest `pip install pbixray` (MIT, from PyPI). Without it the review still runs on the report layer.
 - **PowerShell scripts** (`scripts/*.ps1`) read local files. The live scripts connect read-only to the local Analysis Services instance that Power BI Desktop opens on `localhost`. They never refresh, change or publish the model.
-- **PBIP changes** (`/powerbi-change`, `pbi_apply.py`, `Apply-*.ps1`) write TMDL files only in the project you name, only with an explicit apply flag, with a zip backup in `<project>/.pbip-apply/`. PBIX files are never written.
+- **PBIP changes** (`/powerbi-change`, `pbi_apply.py`, `Apply-*.ps1`, `Add-PowerBIPBIPReportPage.ps1`) write TMDL and PBIR report files only in the project you name, only with an explicit apply flag, with a zip backup in `<project>/.pbip-apply/`. PBIX files are never written.
 - **Fabric / Power BI Service:** the optional `Invoke-PowerBIFabricReadOnly*.ps1` scripts send GET requests to `https://api.powerbi.com/v1.0/myorg` with an access token that you put in a file and pass with `-AccessTokenPath`. Other HTTP methods are blocked. All other Fabric features work on snapshot JSON files you export yourself.
 - **External Tools registration** (`Install-PowerBIExternalTool.ps1`) writes one `.pbitool.json` file to the Power BI Desktop External Tools folder when you run it as administrator; `Uninstall-PowerBIExternalTool.ps1` removes it.
 - No telemetry. No data is sent anywhere else.
