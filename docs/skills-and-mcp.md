@@ -1,6 +1,6 @@
 # Skills And MCP Surface
 
-The Power BI Desktop plugin currently exposes Claude skills and local PowerShell scripts. It does not bundle an MCP server.
+pbi-workbench exposes 22 Claude skills backed by local Python and PowerShell scripts. It does not bundle an MCP server (see below for working with Microsoft's).
 
 ## Skill Surface
 
@@ -21,16 +21,19 @@ The plugin manifest points Claude to `./skills`. The current skill set is:
 - `powerbi-planning-readiness-score`: readiness scoring for autonomous planning.
 - `powerbi-forecast-war-room`: executive gap review, ownership, action status, and confidence monitoring.
 
-## MCP Surface
+## MCP: working with Microsoft's Power BI MCP servers
 
-There is no MCP server packaged with this plugin in v3.0.0. The plugin is intentionally local-first and script-driven:
+pbi-workbench does not bundle an MCP server. It runs local Python and PowerShell scripts, so it works without extra installs and without signing in anywhere. It pairs well with Microsoft's official Power BI MCP servers (public preview) when you have them connected in Claude:
 
-- Skills guide Claude behavior.
-- `plugin.json` exposes Marketplace capabilities and default prompts.
-- PowerShell scripts under `./scripts` are the command surface.
-- Fabric live v1 is read-only and token-file based; it produces local snapshots and does not expose a remote MCP dashboard or remote connector.
+| | pbi-workbench | Power BI Modeling / Authoring MCP (local) | Remote Power BI MCP |
+|---|---|---|---|
+| Purpose | review, KPI trust, release gate, safe PBIP changes with backup and undo, report pages, forecast and planning | create and change semantic models in an open Desktop file or a Fabric workspace | query semantic models in the Power BI service in natural language |
+| Install | this plugin | `npx @microsoft/powerbi-modeling-mcp` (accept Microsoft's EULA first) or the VS Code extension | `https://api.fabric.microsoft.com/v1/mcp/powerbi`, Entra sign-in |
+| Writes | PBIP/TMDL/PBIR files, always with dry run, zip backup and undo | the live model | nothing (read) |
 
-If an MCP server is added later, it should be documented here with its transport, commands, authentication model, safety boundaries, and generated artifacts before Marketplace submission.
+How the skills use them: when tools from one of these servers are connected, `powerbi-desktop` routes live model edits and service queries to them, and keeps using pbi-workbench for review, governance, trust scoring, release gates, report pages and planning. Before an MCP server changes a live model, the skill saves the project (PBIP) or runs a pbi-workbench review first, so there is a baseline to compare against and roll back to. Without those servers, everything in this plugin works on its own.
+
+Links: [microsoft/powerbi-modeling-mcp](https://github.com/microsoft/powerbi-modeling-mcp), [Power BI MCP servers overview](https://learn.microsoft.com/power-bi/developer/mcp/mcp-servers-overview).
 
 ## Safety Expectations
 
