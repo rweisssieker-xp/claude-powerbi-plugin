@@ -9,6 +9,7 @@
   - The forecast engine also runs with `python -I`.
 - **Report pages with charts:** `pbi_apply.py page --visual` and `Add-PowerBIPBIPReportPage.ps1 -Visuals` add bar, column, line, pie and donut charts, tables and slicers next to KPI cards, with optional titles. Every field is checked against the model and its role; the layout puts cards on top, slicers on the left and charts in a grid, and grows the page instead of overlapping visuals. Verified in Power BI Desktop 2.159 with data in every visual.
 - **Microsoft's Power BI MCP servers:** `docs/skills-and-mcp.md` explains how the plugin works next to the Modeling/Authoring and remote MCP servers; the `powerbi-desktop` skill uses them for live edits and service queries when they are connected and keeps a baseline before live changes.
+- **Governance:** when the AI forecast is only less accurate than the roll forecast, planning continues on the roll forecast with human review; only a biased model or a data-quality blocker stops autonomous recommendations.
 - **Example:** `examples/planning/sales-history.json`, a synthetic three-year sales history with budget, roll forecast and backlog.
 - **Tests:** 51 Python tests (19 new for forecast and planning), 69 Pester tests; CI checks the report page wrapper with charts and slicers.
 

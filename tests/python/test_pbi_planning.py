@@ -202,6 +202,9 @@ class PlanningEngineTests(ForecastFixture):
         self.assertTrue(any(q["wape"] > q["roll_wape"] for q in quality), "example: roll forecast is better")
         self.assertEqual(summary["safeBaseline"], "roll_forecast")
         self.assertTrue(all(r["trust_state"] == "advisory_only" for r in rows))
+        self.assertEqual(summary["autonomousRecommendations"], "human_review", "roll is better: review, not a data stop")
+        biased = [dict(q, bias=0.3) for q in quality]
+        self.assertEqual(pl.governance(self.detail_rows(), biased)[1]["autonomousRecommendations"], "blocked")
         good = [dict(q, wape=q["roll_wape"] / 2, bias=0.01) for q in quality]
         rows, summary = pl.governance(self.detail_rows(), good)
         self.assertEqual(summary["autonomousRecommendations"], "allowed")

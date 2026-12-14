@@ -942,7 +942,9 @@ def governance(detail, quality, max_bias=0.10, challenge_margin=0.10):
                      "segment": q.get("segment", "Total"), "ai_wape": q["wape"], "baseline_wape": base,
                      "bias": bias, "trust_state": state, "governance_action": action, "reason": reason})
     states = {r["trust_state"] for r in rows}
-    autonomy = ("blocked" if blockers or not rows or states <= {"biased", "advisory_only", "blocked"} else
+    # blocked: the data or a biased model make recommendations unsafe. human_review: the AI forecast is
+    # not better than the roll forecast, so recommendations run on the roll forecast and need review.
+    autonomy = ("blocked" if blockers or not rows or "biased" in states or "blocked" in states else
                 "allowed" if states <= {"trusted"} else "human_review")
     return rows, {"autonomousRecommendations": autonomy, "dataQualityBlockers": blockers,
                   "trustStates": count_by(rows, "trust_state") if rows else {},
@@ -1053,7 +1055,8 @@ def planning_loop(detail, quality, out_dir, store=None, target="budget", run_nam
         writer.writerow({k: fmt(v) for k, v in log[0].items()})
     return {"cycle": ["observe", "forecast", "detect", "simulate", "decide", "act", "learn", "repeat"],
             "run": run_name, "runFolder": str(run_dir), "runLog": str(log_path),
-            "decision": ("stop: fix data or model first" if stop else
+            "decision": ("stop: readiness below threshold" if stop and rd["readinessScore"] < readiness_threshold else
+                         "stop: fix the data or the biased model first" if stop else
                          "human review before acting" if gov["autonomousRecommendations"] == "human_review" else
                          "act on rescue board"),
             "readiness": rd["readinessScore"], "autonomy": gov["autonomousRecommendations"],
