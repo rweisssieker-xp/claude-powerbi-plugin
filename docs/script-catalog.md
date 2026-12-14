@@ -75,6 +75,10 @@ Scripts live in `./scripts`. Most commands accept either a local `-Path` for off
 
 Creates read-only AI sales forecast from open Desktop model or saved extract. Supports `-AsOfDate`, `-HorizonMonths`, `-Grain CustomerProduct|HierarchyProductLine`, `-Backtest`, and `-Json`. Outputs detail, monthly summary, top-delta, backtest, and model-quality CSV files. Combines actual-to-date, learned backlog conversion, residual demand, budget/roll anchors, sparse-series fallback, and monthly reconciliation. Live `CustomerProduct` extraction can fall back to hierarchy/product-line grain when Desktop cannot materialize the fine grain.
 
+### `support/powerbi_planning.py`
+
+Planning engine on top of the forecast outputs: `goal-seek`, `constraints`, `counterfactual`, `rescue`, `exceptions`, `trust`, `readiness`, `memory`, `council`, `governance`, `war-room` and the closed `loop`. Each writes a CSV and a JSON file. See [Planning engine](planning-engine.md).
+
 - `Invoke-PowerBIFixUntilGreenLoop.ps1`: generates iterative fix-loop guidance.
 - `Invoke-PowerBIAskModel.ps1`: answers model questions from local Power BI metadata.
 - `Invoke-PowerBIAutonomousFixAgent.ps1`: creates autonomous fix guidance and guarded remediation plans.

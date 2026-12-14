@@ -1,7 +1,12 @@
 import argparse
 import csv
 import json
+import sys
 from pathlib import Path
+
+# The engine modules sit next to this file; add the folder explicitly so the engine
+# also runs with "python -I" (isolated mode does not put the script folder on sys.path).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from forecast_backtest import BACKTEST_FIELDNAMES, build_backtest_rows
 from forecast_engine import calculate_forecast

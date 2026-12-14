@@ -24,6 +24,7 @@ This documentation describes the local Claude plugin for Power BI Desktop and Fa
 - [Architecture](architecture.md): local-first design, read-only live access, PBIP write gates, and generated artifacts.
 - [Skills and MCP surface](skills-and-mcp.md): documented Claude skills, current non-MCP boundary, and future MCP documentation requirements.
 - [Feature maturity](feature-maturity.md): separates implemented, live-read, snapshot-backed, draft/apply, metadata-only, synthetic, and heuristic-simulation capabilities.
+- [Planning engine](planning-engine.md): goal seeking, constraints, scenarios, rescue actions, exceptions, trust, readiness, memory, agent council, governance, war room and the planning loop, computed from the forecast outputs.
 - [PBIP Apply Engine](pbip-apply-engine.md): how draft generation, apply scripts, manifests, and rollback guidance work.
 
 ## Power BI Desktop, Fabric, And Governance

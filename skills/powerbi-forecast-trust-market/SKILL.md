@@ -6,13 +6,28 @@ disable-model-invocation: true
 
 # Power BI Forecast Trust Market
 
+> **Plugin folder:** this skill sits in `<plugin>/skills/powerbi-forecast-trust-market/`. Commands below use `$PLUGIN_ROOT`: the plugin folder two levels above this skill's folder. Set it at the start of every shell command, for example `PLUGIN_ROOT="$(cd "<this skill's folder>/../.." && pwd)"; python3 -I "$PLUGIN_ROOT/scripts/support/powerbi_planning.py" …`.
+
 Use this skill when the user wants the forecast to learn from human judgment, overrides, and organizational accuracy over time.
+
+## Run the engine
+
+Compute every number with the planning engine; do not estimate figures by hand.
+
+1. **Override history.** This skill needs past forecasts with their actuals, not a new forecast. Ask for the override export or build it from forecast versions and actuals.
+2. **Run:**
+   ```bash
+   python3 -I "$PLUGIN_ROOT/scripts/support/powerbi_planning.py" trust --overrides "<overrides.csv>" --output-directory "<out>"
+   ```
+   The overrides file has one row per forecast and source after actuals arrived: `source` (or `role`), `forecast`, `actual`, and where available `ai_forecast`, `roll_forecast`, `confidence` (0-1 or %), `reason_code`, `segment`, `forecast_month`. If the user only has the pieces, build this file first and show the mapping. `--tolerance 0.1` sets the hit-rate band.
+3. **Read the outputs.** `trust.csv` has per source `wape`, `bias`, `hit_rate`, `lift_vs_ai` and `lift_vs_roll` (positive = better than that baseline), `directional_accuracy_vs_ai`, `confidence_calibration_error`, `material_overrides_without_reason`, `trust_score`, `calibration` and `weight_next_cycle`.
+4. **Report** in the user's language with the fields listed under the required outputs below, and add the judgement the engine cannot make (context, plausibility, what the user knows that the data does not). Keep engine numbers and your own assumptions apart.
 
 ## Concept
 
 Every forecast can receive confidence signals from AI, Sales, Finance, Supply Chain, and Management. Later actuals determine which source was calibrated and which source was biased.
 
-## Workflow
+## Method (what the engine computes; add the judgement)
 
 1. For each forecast version, capture:
    - AI forecast

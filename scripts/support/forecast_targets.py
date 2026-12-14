@@ -58,22 +58,35 @@ def month_target(current, previous, month, start_month, context, global_rate):
     return target if target > 0 else context["monthly_fallback"]
 
 
+def weighted_mean(components):
+    """Weighted mean over the components that are present (> 0).
+
+    A missing input (no backlog in later months, no budget loaded yet) must not
+    count as a zero forecast: that would pull every such month down by its weight.
+    """
+    present = [(weight, value) for weight, value in components if value > 0]
+    total_weight = sum(weight for weight, _ in present)
+    return sum(weight * value for weight, value in present) / total_weight if total_weight else 0.0
+
+
 def regular_target(current, seasonal, expected, annual_growth):
     trend = seasonal * (1 + annual_growth)
-    return (
-        0.30 * seasonal
-        + 0.20 * current["budget"]
-        + 0.20 * current["roll"]
-        + 0.20 * expected
-        + 0.10 * trend
-    )
+    estimate = weighted_mean([
+        (0.30, seasonal),
+        (0.20, current["budget"]),
+        (0.20, current["roll"]),
+        (0.10, trend),
+    ])
+    # Open backlog is part of a month, not an estimate of the whole month: use it
+    # as a floor (what is already ordered and expected to invoice).
+    return max(estimate, current["sales"] + expected)
 
 
 def first_month_target(current, actual, seasonal, expected):
-    return (
-        0.35 * actual * 18.0 / 5.0
-        + 0.25 * seasonal
-        + 0.20 * current["budget"]
-        + 0.10 * current["roll"]
-        + 0.10 * expected
-    )
+    estimate = weighted_mean([
+        (0.35, actual * 18.0 / 5.0),
+        (0.25, seasonal),
+        (0.20, current["budget"]),
+        (0.10, current["roll"]),
+    ])
+    return max(estimate, actual + expected)
