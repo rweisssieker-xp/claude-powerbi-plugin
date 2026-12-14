@@ -83,7 +83,9 @@ jobs:
         run: |
           $proj = Join-Path $env:RUNNER_TEMP 'pbip-page'
           Copy-Item -Recurse examples/pbip-tmdl-model $proj
-          $r = ./scripts/Add-PowerBIPBIPReportPage.ps1 -PbipPath $proj -PageName 'CI Page' -Measures 'Total Sales' -Apply -Json | ConvertFrom-Json
+          $r = ./scripts/Add-PowerBIPBIPReportPage.ps1 -PbipPath $proj -PageName 'CI Page' -Measures 'Total Sales' -Visuals 'column:Category=Sales[Order Year];Y=Total Sales|By year','slicer:Values=Customer[IsActive]' -Apply -Json | ConvertFrom-Json
           if (-not $r.applied -or -not (Test-Path $r.targetFullPath)) { throw 'Report page was not written.' }
+          $types = @($r.visuals | ForEach-Object { $_.visualType }) -join ','
+          if ($types -ne 'card,clusteredColumnChart,slicer') { throw "Unexpected visuals: $types" }
           ./scripts/Undo-PowerBIPBIPApply.ps1 -PbipPath $proj -Apply | Out-Host
           if (Test-Path $r.targetFullPath) { throw 'Undo did not remove the page.' }

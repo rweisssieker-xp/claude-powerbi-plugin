@@ -29,7 +29,6 @@ import datetime as _dt
 import json
 import os
 import re
-import shutil
 import sys
 import uuid
 import zipfile
@@ -495,21 +494,132 @@ def _pbir_schema(base: Path, pattern: str, kind: str, default: str) -> str:
 
 
 def _measure_tables(p: Project) -> dict[str, str]:
-    out = {}
+    return _model_fields(p)[0]
+
+
+def _model_fields(p: Project) -> tuple[dict[str, str], dict[str, set]]:
+    """Return ({measure: table}, {table: {columns}}) from the TMDL table files."""
+    measures, columns = {}, {}
     for f in (p.definition / "tables").glob("*.tmdl"):
         table = None
         for line in f.read_text(encoding="utf-8-sig").splitlines():
             m = re.match(r"^table\s+(.+?)\s*$", line)
             if m:
                 table = unq(m.group(1))
+                columns.setdefault(table, set())
             m = re.match(r"^\s+measure\s+('(?:[^']|'')+'|[^\s=]+)\s*=", line)
             if m and table:
-                out[unq(m.group(1))] = table
-    return out
+                measures[unq(m.group(1))] = table
+            m = re.match(r"^\t(?:column|calculatedColumn)\s+('(?:[^']|'')+'|[^\s=]+)", line)
+            if m and table:
+                columns[table].add(unq(m.group(1)))
+    return measures, columns
+
+
+# PBIR visual types this command writes, with the query roles each accepts and which
+# role must be a column (category axis, slicer field) or a measure (values).
+VISUALS = {
+    "card": {"Values": "measure"},
+    "clusteredBarChart": {"Category": "column", "Y": "measure", "Series": "column"},
+    "clusteredColumnChart": {"Category": "column", "Y": "measure", "Series": "column"},
+    "lineChart": {"Category": "column", "Y": "measure", "Series": "column"},
+    "pieChart": {"Category": "column", "Y": "measure"},
+    "donutChart": {"Category": "column", "Y": "measure"},
+    "tableEx": {"Values": "any"},
+    "slicer": {"Values": "column"},
+}
+VISUAL_ALIASES = {"bar": "clusteredBarChart", "column": "clusteredColumnChart", "line": "lineChart",
+                  "pie": "pieChart", "donut": "donutChart", "table": "tableEx", "slicer": "slicer", "card": "card"}
+REQUIRED_ROLES = {"clusteredBarChart": ("Category", "Y"), "clusteredColumnChart": ("Category", "Y"),
+                  "lineChart": ("Category", "Y"), "pieChart": ("Category", "Y"), "donutChart": ("Category", "Y"),
+                  "tableEx": ("Values",), "slicer": ("Values",), "card": ("Values",)}
+
+
+def _parse_visual(spec: str, measures: dict, columns: dict) -> dict:
+    """Parse 'type:Role=Field,Field;Role=Field[|Title]'. Field is a measure name or Table[Column]."""
+    title = None
+    if "|" in spec:
+        spec, title = spec.split("|", 1)
+        title = title.strip() or None
+    if ":" not in spec:
+        raise SystemExit(f"Visual {spec!r}: use type:Role=Field;Role=Field, e.g. "
+                         "\"bar:Category=Customer[Region];Y=Total Sales\".")
+    kind, roles_text = spec.split(":", 1)
+    vtype = VISUAL_ALIASES.get(kind.strip(), kind.strip())
+    if vtype not in VISUALS:
+        raise SystemExit(f"Visual type {kind!r} is not supported. Use one of: {', '.join(VISUAL_ALIASES)}.")
+    roles = {}
+    for part in [x for x in roles_text.split(";") if x.strip()]:
+        if "=" not in part:
+            raise SystemExit(f"Visual {spec!r}: role {part!r} needs Role=Field.")
+        role, fields = part.split("=", 1)
+        role = role.strip()
+        allowed = VISUALS[vtype]
+        if role not in allowed:
+            raise SystemExit(f"{vtype} has no role {role!r}. Roles: {', '.join(allowed)}.")
+        projections = []
+        for field in [f.strip() for f in fields.split(",") if f.strip()]:
+            m = re.match(r"^'?(.+?)'?\[(.+)\]$", field)
+            if m:
+                table, col = m.group(1), m.group(2)
+                if col in columns.get(table, set()):
+                    kind_of = "column"
+                elif measures.get(col) == table:
+                    kind_of, field = "measure", col
+                else:
+                    raise SystemExit(f"{field}: no such column or measure in table {table!r}.")
+            elif field in measures:
+                table, col, kind_of = measures[field], field, "measure"
+            else:
+                raise SystemExit(f"{field!r} is not a measure. Write columns as Table[Column].")
+            need = allowed[role]
+            if need != "any" and need != kind_of:
+                raise SystemExit(f"{vtype} role {role} needs a {need}, {field!r} is a {kind_of}.")
+            ref = {"Expression": {"SourceRef": {"Entity": table}}, "Property": col}
+            projections.append({"field": {"Measure" if kind_of == "measure" else "Column": ref},
+                                "queryRef": f"{table}.{col}", "nativeQueryRef": col,
+                                **({"active": True} if vtype == "slicer" else {})})
+        roles[role] = {"projections": projections}
+    missing = [r for r in REQUIRED_ROLES[vtype] if r not in roles]
+    if missing:
+        raise SystemExit(f"{vtype} needs role(s) {', '.join(missing)}.")
+    return {"visualType": vtype, "roles": roles, "title": title}
+
+
+def _layout(visual_specs: list, width: int, height: int) -> list:
+    """Cards in a row at the top, slicers in a column on the left, the rest in a two-column grid."""
+    margin, gap = 24, 16
+    cards = [v for v in visual_specs if v["visualType"] == "card"]
+    slicers = [v for v in visual_specs if v["visualType"] == "slicer"]
+    others = [v for v in visual_specs if v["visualType"] not in ("card", "slicer")]
+    y = margin
+    if cards:
+        cols = min(4, len(cards))
+        rows_n = -(-len(cards) // cols)
+        cw = min(320, (width - 2 * margin - (cols - 1) * gap) // cols)
+        ch = 150 if others or slicers else 200
+        for i, v in enumerate(cards):
+            v["position"] = (margin + (i % cols) * (cw + gap), y + (i // cols) * (ch + gap), cw, ch)
+        y += rows_n * (ch + gap)
+    left = margin
+    if slicers:
+        sw = 220
+        sh = max(80, (height - y - margin - (len(slicers) - 1) * gap) // len(slicers))
+        for i, v in enumerate(slicers):
+            v["position"] = (margin, y + i * (sh + gap), sw, min(sh, 300))
+        left = margin + sw + gap
+    if others:
+        cols = 1 if len(others) == 1 else 2
+        rows_n = -(-len(others) // cols)
+        ow = (width - left - margin - (cols - 1) * gap) // cols
+        oh = max(160, (height - y - margin - (rows_n - 1) * gap) // rows_n)
+        for i, v in enumerate(others):
+            v["position"] = (left + (i % cols) * (ow + gap), y + (i // cols) * (oh + gap), ow, oh)
+    return visual_specs
 
 
 def cmd_page(p: Project, a) -> dict:
-    """Add a report page (PBIR) with one card visual per measure."""
+    """Add a report page (PBIR): KPI cards, bar/column/line/pie/donut charts, tables and slicers."""
     if not p.report_def:
         raise SystemExit("No PBIR report found (<Name>.Report/definition/pages). Open the project in Power BI Desktop, "
                          "enable 'Store reports using enhanced metadata format (PBIR)' and save, then try again.")
@@ -528,14 +638,22 @@ def cmd_page(p: Project, a) -> dict:
     if a.name in names:
         return {"schema": SCHEMA, "pbipPath": str(p.root), "objectType": "ReportPage", "objectName": a.name,
                 "action": "skip", "applied": False, "note": f"A page named {a.name!r} already exists ({names[a.name]})."}
-    lookup = _measure_tables(p)
+    lookup, columns = _model_fields(p)
     measures = []
     for m in a.measure:  # "A,B,C" arrives as one value from `powershell -File`
         measures += [m] if m in lookup or "," not in m else [x.strip() for x in m.split(",") if x.strip()]
-    a.measure = measures
-    missing = [m for m in a.measure if m not in lookup]
+    missing = [m for m in measures if m not in lookup]
     if missing:
         raise SystemExit(f"Measure(s) not found in the model: {', '.join(missing)}. Known: {', '.join(sorted(lookup))}")
+    specs = [_parse_visual(f"card:Values={m}", lookup, columns) for m in measures]
+    # `powershell -File` joins an array into one "a,b" string: split again where a new visual type starts
+    types = "|".join(sorted(set(VISUAL_ALIASES) | set(VISUALS), key=len, reverse=True))
+    visual_specs = []
+    for v in a.visual:
+        visual_specs += [x.strip() for x in re.split(rf",(?=\s*(?:{types}):)", v) if x.strip()]
+    specs += [_parse_visual(v, lookup, columns) for v in visual_specs]
+    if not specs:
+        raise SystemExit("Give at least one --measure (card) or --visual.")
     page_id = uuid.uuid4().hex[:20]
     width, height = a.width, a.height
     page = {"$schema": _pbir_schema(pages_dir, "page.json", "page",
@@ -543,31 +661,36 @@ def cmd_page(p: Project, a) -> dict:
             "name": page_id, "displayName": a.name, "displayOption": "FitToPage", "height": height, "width": width}
     vschema = _pbir_schema(pages_dir, "visual.json", "visualContainer",
                            "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json")
-    cols = max(1, min(4, len(a.measure)))
-    margin, gap = 24, 16
-    vw = (width - 2 * margin - (cols - 1) * gap) // cols
-    vh = 200
+    laid_out = _layout(specs, width, height)
+    bottom = max(v["position"][1] + v["position"][3] for v in laid_out) + 24
+    if bottom > height:  # many visuals: grow the page instead of overlapping them
+        page["height"] = height = bottom
     visuals = {}
-    for i, measure in enumerate(a.measure):
+    for i, v in enumerate(laid_out):
         vid = uuid.uuid4().hex[:20]
-        table = lookup[measure]
-        visuals[vid] = {
-            "$schema": vschema, "name": vid,
-            "position": {"x": margin + (i % cols) * (vw + gap), "y": margin + (i // cols) * (vh + gap), "z": i,
-                         "height": vh, "width": vw, "tabOrder": i},
-            "visual": {"visualType": "card",
-                       "query": {"queryState": {"Values": {"projections": [{
-                           "field": {"Measure": {"Expression": {"SourceRef": {"Entity": table}}, "Property": measure}},
-                           "queryRef": f"{table}.{measure}", "nativeQueryRef": measure}]}}},
-                       "drillFilterOtherVisuals": True}}
+        x, y, w, h = v["position"]
+        visual = {"visualType": v["visualType"], "query": {"queryState": v["roles"]}, "drillFilterOtherVisuals": True}
+        if v["title"]:
+            visual["visualContainerObjects"] = {"title": [{"properties": {
+                "show": {"expr": {"Literal": {"Value": "true"}}},
+                "text": {"expr": {"Literal": {"Value": "'" + v["title"].replace("'", "''") + "'"}}}}}]}
+        visuals[vid] = {"$schema": vschema, "name": vid,
+                        "position": {"x": x, "y": y, "z": i, "height": h, "width": w, "tabOrder": i},
+                        "visual": visual}
     meta = dict(meta)
     meta["pageOrder"] = list(meta.get("pageOrder", [])) + [page_id]
     files = [(pages_dir / page_id / "page.json", page)] + [(pages_dir / page_id / "visuals" / v / "visual.json", d) for v, d in visuals.items()]
+    summary = []
+    for v, d in visuals.items():
+        fields = {role: [pr["nativeQueryRef"] for pr in q["projections"]] for role, q in d["visual"]["query"]["queryState"].items()}
+        item = {"name": v, "visualType": d["visual"]["visualType"], "fields": fields}
+        if d["visual"]["visualType"] == "card":
+            item["measure"] = fields["Values"][0]
+        summary.append(item)
     result = {"schema": SCHEMA, "pbipPath": str(p.root), "report": p.report_dir.name, "objectType": "ReportPage",
               "objectName": a.name, "pageId": page_id, "targetPath": p.rel(pages_dir / page_id / "page.json"),
               "action": "insert", "applied": False, "backupId": None,
-              "files": [p.rel(f) for f, _ in files] + [p.rel(pages_json)],
-              "visuals": [{"name": v, "visualType": "card", "measure": d["visual"]["query"]["queryState"]["Values"]["projections"][0]["nativeQueryRef"]} for v, d in visuals.items()],
+              "files": [p.rel(f) for f, _ in files] + [p.rel(pages_json)], "visuals": summary,
               "validation": "Close the project in Power BI Desktop, reopen the .pbip and check the new page."}
     if not a.apply:
         result["note"] = "Dry run: nothing written. Re-run with --apply after review."
@@ -589,7 +712,7 @@ def cmd_spec(p: Project, a) -> dict:
     command = spec.pop("command")
     defaults = {"format": None, "description": None, "folder": None, "data_type": "string", "column": [],
                 "both_directions": False, "inactive": False, "one_to_one": False, "backup": None,
-                "measure": [], "width": 1280, "height": 720, "table": None,
+                "measure": [], "visual": [], "width": 1280, "height": 720, "table": None,
                 "item": [], "item_format": [], "precedence": None, "column_name": None}
     ns = argparse.Namespace(**{**defaults, **{k.replace("-", "_"): v for k, v in spec.items()}}, apply=a.apply, pbip=a.pbip)
     if "from" in spec:
@@ -686,6 +809,9 @@ def main(argv=None) -> int:
     s.add_argument("--precedence", type=int); s.add_argument("--column-name", help="name of the visible column (default: group name)")
     s = add("page"); s.add_argument("--name", required=True)
     s.add_argument("--measure", action="append", default=[], help="measure for a card visual (repeatable)")
+    s.add_argument("--visual", action="append", default=[],
+                   help="type:Role=Field[,Field];Role=Field[|Title], type = bar, column, line, pie, donut, table, slicer, card; "
+                        "Field = measure name or Table[Column] (repeatable)")
     s.add_argument("--width", type=int, default=1280); s.add_argument("--height", type=int, default=720)
     s = add("spec"); s.add_argument("--spec-file", required=True)
     s = add("undo"); s.add_argument("--backup")

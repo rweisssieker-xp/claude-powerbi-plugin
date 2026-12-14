@@ -164,6 +164,37 @@ class ApplyEngine(unittest.TestCase):
         self.assertEqual(after, before)
         self.assertEqual(snapshot(self.proj), self.original)
 
+    def test_page_with_charts_table_and_slicer(self):
+        report = self.proj / "Sales.Report" / "definition"
+        r = apply("page", self.proj, "--name", "Analyse", "--measure", "Total Sales",
+                  "--visual", "slicer:Values=Customer[IsActive]",
+                  "--visual", "column:Category=Sales[Order Year];Y=Total Sales,Sales YoY %|Umsatz nach Jahr",
+                  "--visual", "line:Category=Date[Date];Y=Total Sales",
+                  "--visual", "table:Values=Sales[CustomerKey],Total Sales",
+                  "--visual", "donut:Category=Sales[Order Year];Y=Total Sales", "--apply")
+        types = sorted(v["visualType"] for v in r["visuals"])
+        self.assertEqual(types, ["card", "clusteredColumnChart", "donutChart", "lineChart", "slicer", "tableEx"])
+        by_type = {}
+        for f in (report / "pages" / r["pageId"] / "visuals").glob("*/visual.json"):
+            d = json.loads(f.read_text(encoding="utf-8"))
+            by_type[d["visual"]["visualType"]] = d
+        col = by_type["clusteredColumnChart"]["visual"]
+        cat = col["query"]["queryState"]["Category"]["projections"][0]["field"]
+        self.assertEqual(cat, {"Column": {"Expression": {"SourceRef": {"Entity": "Sales"}}, "Property": "Order Year"}})
+        self.assertEqual(len(col["query"]["queryState"]["Y"]["projections"]), 2)
+        self.assertIn("Umsatz nach Jahr", json.dumps(col["visualContainerObjects"]))
+        self.assertTrue(by_type["slicer"]["visual"]["query"]["queryState"]["Values"]["projections"][0]["active"])
+        boxes = [(d["position"]["x"], d["position"]["y"], d["position"]["width"], d["position"]["height"]) for d in by_type.values()]
+        for i, a in enumerate(boxes):  # no two visuals overlap and all stay on the page
+            self.assertLessEqual(a[0] + a[2], 1280)
+            self.assertLessEqual(a[1] + a[3], 720)
+            for b in boxes[i + 1:]:
+                self.assertTrue(a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1])
+        for bad in ("bar:Category=Total Sales;Y=Total Sales", "bar:Y=Total Sales", "radar:Values=Total Sales",
+                    "slicer:Values=Customer[Nope]", "line:Category=Date[Date];Y=Sales[Amount]"):
+            with self.assertRaises(AssertionError, msg=bad):
+                apply("page", self.proj, "--name", "Bad", "--visual", bad)
+
     def test_calcgroup_writes_table_flag_and_ref(self):
         r = apply("calcgroup", self.proj, "--name", "Time Intelligence", "--column-name", "Time Calculation",
                   "--item", "Current=SELECTEDMEASURE()", "--item", "Prior Year=CALCULATE(SELECTEDMEASURE(), SAMEPERIODLASTYEAR('Date'[Date]))",
